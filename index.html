@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Campus Tour-Guide Rover — Simulation | H.H. Rajah's College</title>
+<meta name="description" content="A 2D simulation of an autonomous campus tour-guide rover for H.H. Rajah's College, Pudukkottai — with Tamil + English narration at every stop.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;600;800&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{
+    --bg:#0b1220;
+    --panel:#121d31;
+    --panel2:#16263f;
+    --line:rgba(255,255,255,.09);
+    --text:#eef3fb;
+    --muted:#9db4cc;
+    --accent:#38bdf8;
+    --accent2:#34d399;
+    --gold:#fbbf24;
+    --danger:#fb7185;
+    --shadow:0 16px 44px rgba(0,0,0,.4);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:'Inter','Noto Sans Tamil',system-ui,sans-serif;
+    background:radial-gradient(1000px 480px at 90% -10%,rgba(56,189,248,.14),transparent 60%),
+               radial-gradient(800px 420px at -10% 15%,rgba(52,211,153,.1),transparent 55%),
+               var(--bg);
+    color:var(--text);min-height:100vh;line-height:1.65;
+  }
+  .wrap{max-width:1160px;margin:0 auto;padding:26px 18px 56px}
+  header{text-align:center;margin-bottom:20px}
+  .badge{display:inline-block;font-size:12.5px;letter-spacing:.16em;color:var(--accent);
+    border:1px solid rgba(56,189,248,.4);border-radius:999px;padding:5px 14px;background:rgba(56,189,248,.08)}
+  h1{font-size:clamp(27px,4.6vw,42px);font-weight:800;margin-top:12px}
+  h1 .ta{display:block;font-family:'Noto Sans Tamil',sans-serif;font-size:clamp(17px,2.8vw,23px);color:var(--gold);font-weight:600;margin-top:4px}
+  .sub{color:var(--muted);font-size:15.5px;margin-top:8px}
+
+  .layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);gap:18px;align-items:start}
+  .card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow)}
+  .map-card{padding:14px}
+  canvas{width:100%;height:auto;display:block;border-radius:14px;background:#0e1a2e}
+
+  /* HUD */
+  .hud{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+  .hud .cell{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:14px;padding:10px 12px;text-align:center}
+  .hud .k{font-size:12px;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+  .hud .v{font-size:20px;font-weight:800;margin-top:2px}
+  .battery-bar{height:8px;border-radius:99px;background:rgba(255,255,255,.1);margin-top:6px;overflow:hidden}
+  .battery-fill{height:100%;width:100%;background:linear-gradient(90deg,var(--accent2),#a3e635);border-radius:99px;transition:width .3s ease}
+
+  /* Controls */
+  .controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+  button{font:inherit;font-weight:700;border:none;cursor:pointer;border-radius:13px;padding:12px 18px;font-size:15.5px;transition:transform .12s ease,filter .12s ease}
+  button:active{transform:scale(.97)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .btn-start{background:linear-gradient(180deg,#4ade80,#22c55e);color:#052e16}
+  .btn-pause{background:linear-gradient(180deg,#fde68a,var(--gold));color:#3a2a05}
+  .btn-next{background:linear-gradient(180deg,#7dd3fc,var(--accent));color:#082f49}
+  .btn-speed{background:rgba(255,255,255,.07);color:var(--text);border:1px solid var(--line)}
+  .btn-speed:hover{border-color:var(--accent)}
+  .btn-start:hover,.btn-pause:hover,.btn-next:hover{filter:brightness(1.07)}
+
+  /* Guide panel */
+  .guide{padding:20px}
+  .guide .now{font-size:12.5px;letter-spacing:.14em;color:var(--accent);text-transform:uppercase}
+  .guide h2{font-size:24px;margin:4px 0 2px}
+  .guide .ta-name{font-family:'Noto Sans Tamil',sans-serif;font-size:19px;color:var(--gold)}
+  .stop-dots{display:flex;gap:7px;margin:12px 0 4px}
+  .dot{width:11px;height:11px;border-radius:50%;background:rgba(255,255,255,.16);border:1px solid var(--line)}
+  .dot.done{background:var(--accent2)}
+  .dot.here{background:var(--gold);box-shadow:0 0 0 4px rgba(251,191,36,.18)}
+  .narration{margin-top:12px}
+  .narration .ta{font-family:'Noto Sans Tamil',sans-serif;font-size:17.5px;background:rgba(251,191,36,.07);
+    border:1px solid rgba(251,191,36,.22);border-radius:14px;padding:13px 15px}
+  .narration .en{font-size:15.5px;color:#d7e3f2;background:rgba(56,189,248,.06);
+    border:1px solid rgba(56,189,248,.2);border-radius:14px;padding:13px 15px;margin-top:10px}
+  .lang-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .lang-btn{background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--text);padding:9px 14px;font-size:14px}
+  .lang-btn.active{border-color:var(--gold);color:var(--gold)}
+  .stop-list{list-style:none;margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+  .stop-list li{display:flex;gap:10px;align-items:center;padding:7px 8px;border-radius:10px;font-size:15px;color:var(--muted)}
+  .stop-list li.here{background:rgba(251,191,36,.09);color:var(--text)}
+  .stop-list li.done{color:#b7c9de}
+  .stop-list .n{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12.5px;font-weight:800;background:rgba(255,255,255,.08)}
+  .stop-list li.here .n{background:var(--gold);color:#3a2a05}
+  .stop-list li.done .n{background:var(--accent2);color:#052e16}
+  .hint{font-size:13.5px;color:var(--muted);margin-top:12px}
+
+  footer{margin-top:30px;text-align:center;color:var(--muted);font-size:14px;border-top:1px solid var(--line);padding-top:18px}
+  footer b{color:#d7e3f2}
+
+  /* Mode tabs */
+  .mode-tabs{display:flex;gap:10px;justify-content:center;margin:6px 0 18px;flex-wrap:wrap}
+  .mode-tab{background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--text);padding:12px 20px;font-size:15.5px}
+  .mode-tab.active{background:linear-gradient(180deg,#7dd3fc,var(--accent));color:#082f49;border-color:transparent}
+  .hidden{display:none !important}
+
+  /* Live Location Guide */
+  .live-card{padding:20px}
+  .live-card h2{font-size:23px}
+  .live-card .ta-sub{font-family:'Noto Sans Tamil',sans-serif;color:var(--gold);font-size:17px;margin-top:2px}
+  .btn-live{width:100%;margin-top:16px;background:linear-gradient(180deg,#60a5fa,#2563eb);color:#eff6ff;font-size:18px;padding:16px 18px;border-radius:15px}
+  .btn-live:hover{filter:brightness(1.08)}
+  .live-status{margin-top:12px;font-size:15px;color:var(--muted);min-height:24px}
+  .live-status.ok{color:var(--accent2)}
+  .live-status.err{color:var(--danger)}
+  #liveMap{height:380px;border-radius:14px;margin-top:14px;border:1px solid var(--line);z-index:0}
+  .map-note{font-size:13.5px;color:var(--muted);margin-top:8px}
+  .near-head{font-size:20px;margin:22px 0 4px}
+  .near-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-top:12px}
+  .place-card{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:15px;padding:14px;cursor:pointer;transition:border-color .15s ease,transform .12s ease}
+  .place-card:hover{border-color:var(--accent)}
+  .place-card:active{transform:scale(.99)}
+  .place-card.nearest{border-color:var(--gold);background:rgba(251,191,36,.08)}
+  .place-card.selected{border-color:var(--accent2)}
+  .place-card .pc-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+  .place-card .pc-name{font-weight:800;font-size:16.5px}
+  .place-card .pc-ta{font-family:'Noto Sans Tamil',sans-serif;color:var(--gold);font-size:15.5px}
+  .dist-badge{flex:none;background:rgba(56,189,248,.15);border:1px solid rgba(56,189,248,.4);color:#7dd3fc;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:700}
+  .nearest-badge{display:inline-block;background:var(--gold);color:#3a2a05;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800;margin-bottom:6px}
+  .type-badge{display:inline-block;background:rgba(255,255,255,.08);border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;margin-bottom:6px;margin-left:6px}
+  .place-card .pc-special{font-family:'Noto Sans Tamil',sans-serif;font-size:14.5px;color:#d7e3f2;margin-top:8px;line-height:1.6}
+  .dir-link{display:inline-block;margin-top:10px;color:#7dd3fc;font-weight:700;font-size:14px;text-decoration:none}
+  .dir-link:hover{text-decoration:underline}
+  .live-detail{margin-top:16px;background:rgba(251,191,36,.06);border:1px solid rgba(251,191,36,.3);border-radius:15px;padding:16px}
+  .live-detail h3{font-size:20px}
+  .live-detail .ld-ta{font-family:'Noto Sans Tamil',sans-serif;color:var(--gold);font-size:17px}
+  .live-detail .ld-special{font-family:'Noto Sans Tamil',sans-serif;font-size:16.5px;margin-top:8px;line-height:1.7}
+  .ld-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .btn-replay{background:linear-gradient(180deg,#4ade80,#22c55e);color:#052e16;padding:10px 16px;font-size:14.5px}
+  .btn-dir{background:linear-gradient(180deg,#7dd3fc,var(--accent));color:#082f49;padding:10px 16px;font-size:14.5px;text-decoration:none;border-radius:13px;font-weight:700;display:inline-block}
+  .btn-stopv{background:rgba(255,255,255,.07);color:var(--text);border:1px solid var(--line);padding:10px 16px;font-size:14.5px}
+  .leaflet-popup-content{font-family:'Noto Sans Tamil','Inter',sans-serif;font-size:14px}
+
+  @media (max-width:880px){ .layout{grid-template-columns:1fr} #liveMap{height:300px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="badge">PHYSICAL AI · SIMULATION</div>
+    <h1>Campus Tour-Guide Rover<span class="ta">வளாக சுற்றுலா வழிகாட்டி ரோவர்</span></h1>
+    <p class="sub">H.H. Rajah's College, Pudukkottai — an autonomous rover that guides visitors in <b>Tamil &amp; English</b>.</p>
+  </header>
+
+  <div class="mode-tabs" role="tablist" aria-label="Guide mode">
+    <button class="mode-tab active" id="tabSim">🤖 Simulation Tour</button>
+    <button class="mode-tab" id="tabLive">📍 Live Location Guide</button>
+  </div>
+
+  <div id="simMode">
+  <div class="layout">
+
+    <!-- Map + HUD + controls -->
+    <section class="card map-card" aria-label="Campus map simulation">
+      <canvas id="map" width="760" height="520"></canvas>
+
+      <div class="hud">
+        <div class="cell">
+          <div class="k">Battery</div>
+          <div class="v" id="hudBattery">100%</div>
+          <div class="battery-bar"><div class="battery-fill" id="batteryFill"></div></div>
+        </div>
+        <div class="cell">
+          <div class="k">Distance</div>
+          <div class="v" id="hudDistance">0 m</div>
+        </div>
+        <div class="cell">
+          <div class="k">Current stop</div>
+          <div class="v" id="hudStop" style="font-size:16px;padding-top:4px">—</div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="btn-start" id="startBtn">▶ Start Tour</button>
+        <button class="btn-pause" id="pauseBtn" disabled>⏸ Pause</button>
+        <button class="btn-next" id="nextBtn" disabled>⏭ Next Stop</button>
+        <button class="btn-speed" id="speedBtn">Speed: 1×</button>
+      </div>
+    </section>
+
+    <!-- Guide narration panel -->
+    <aside class="card guide" aria-label="Guide narration">
+      <div class="now" id="guideNow">Ready</div>
+      <h2 id="guideTitle">Welcome</h2>
+      <div class="ta-name" id="guideTaTitle">வரவேற்கிறோம்</div>
+      <div class="stop-dots" id="stopDots"></div>
+
+      <div class="narration">
+        <p class="ta" id="narTa">வணக்கம்! நான் உங்கள் வளாக வழிகாட்டி ரோவர். “Start Tour” பொத்தானை அழுத்துங்கள் — நான் உங்களை கல்லூரி வளாகத்தைச் சுற்றி அழைத்துச் செல்கிறேன்.</p>
+        <p class="en" id="narEn">Hello! I am your campus tour-guide rover. Press “Start Tour” and I will guide you around the college campus.</p>
+      </div>
+
+      <div class="lang-row">
+        <button class="lang-btn active" id="langTa">🔊 தமிழ்</button>
+        <button class="lang-btn" id="langEn">🔊 English</button>
+        <button class="lang-btn" id="langBoth">🔊 தமிழ் + English</button>
+        <button class="lang-btn" id="stopVoice">⏹ Stop voice</button>
+      </div>
+
+      <ul class="stop-list" id="stopList"></ul>
+      <p class="hint">The rover speaks the narration at every stop. Choose Tamil, English, or both. Narration uses your browser's voice — a Tamil voice is used automatically when available.</p>
+    </aside>
+  </div>
+  </div><!-- /simMode -->
+
+  <!-- Live Location Guide -->
+  <section id="liveMode" class="hidden" aria-label="Live location guide">
+    <div class="card live-card">
+      <h2>📍 Live Location Guide</h2>
+      <p class="ta-sub">உங்கள் இருப்பிடத்தை வைத்து, அருகில் உள்ள இடங்களை வழிகாட்டி விளக்குவார்</p>
+      <p class="sub" style="margin-top:6px">Turn on your location and the guide will scan the places around you — how far each place is, and what is special about it — like a guide standing beside you.</p>
+
+      <button class="btn-live" id="liveBtn">📍 Live Location — அருகில் உள்ள இடங்கள்</button>
+      <p class="live-status" id="liveStatus">Location on செய்தால், உங்களைச் சுற்றி உள்ள இடங்கள் தூரத்தோடு வரும். இப்போதும் இடங்களைத் தொட்டு விவரம் கேட்கலாம்.</p>
+
+      <div id="liveMapWrap">
+        <div id="liveMap"></div>
+        <p class="map-note">Map: OpenStreetMap. நீலப் புள்ளி = நீங்கள் இருக்கும் இடம்.</p>
+      </div>
+
+      <h3 class="near-head">🧭 உங்களைச் சுற்றி</h3>
+      <p class="sub" id="nearSub">ஒரு இடத்தைத் தொட்டால், வழிகாட்டி அதன் சிறப்பை தமிழில் விளக்குவார்.</p>
+      <div class="near-grid" id="nearGrid"></div>
+
+      <div class="live-detail hidden" id="liveDetail">
+        <h3 id="ldName"></h3>
+        <div class="ld-ta" id="ldTa"></div>
+        <p class="ld-special" id="ldSpecial"></p>
+        <div class="ld-actions">
+          <button class="btn-replay" id="ldReplay">🔊 மீண்டும் கேள்</button>
+          <a class="btn-dir" id="ldDir" href="#" target="_blank" rel="noopener">🧭 வழி காட்டு</a>
+          <button class="btn-stopv" id="ldStop">⏹ நிறுத்து</button>
+        </div>
+      </div>
+
+      <p class="hint">குறிப்பு: Live location வேலை செய்ய website HTTPS-ல் இருக்க வேண்டும் (GitHub Pages சரியாக இருக்கும்). உங்கள் இருப்பிடம் எங்கும் சேமிக்கப்படுவதில்லை — தூரம் கணக்கிட மட்டுமே பயன்படுகிறது.</p>
+    </div>
+  </section>
+
+  <footer>
+    <p><b>Campus Tour-Guide Rover</b> — simulation prototype by <b>Narasimma Varman</b>, H.H. Rajah's College, Pudukkottai.</p>
+    <p>HackOdisha 6.0 · Cyberwave Builders Program (physical rover build in progress)</p>
+  </footer>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* ============================================================
+   Campus Tour-Guide Rover — 2D simulation
+   A rover drives a loop around a stylized campus map and
+   narrates each stop in Tamil + English (speechSynthesis).
+   ============================================================ */
+
+/* ---------- Tour stops (canvas coords on a 760×520 map) ---------- */
+const STOPS = [
+  {
+    name:"Main Gate", taName:"முதன்மை நுழைவாயில்", x:120, y:440, icon:"🚪",
+    ta:"வணக்கம்! எச்.எச். ராஜாஸ் கல்லூரிக்கு வரவேற்கிறோம். இது கல்லூரியின் முதன்மை நுழைவாயில். இங்கிருந்து நமது வளாகச் சுற்றுலா தொடங்குகிறது. அடுத்து நூலகத்திற்குச் செல்வோம்.",
+    en:"Welcome to H.H. Rajah's College! This is the main gate, where our campus tour begins. Next, we will visit the library."
+  },
+  {
+    name:"Library", taName:"நூலகம்", x:250, y:300, icon:"📚",
+    ta:"இது கல்லூரி நூலகம். இங்கு ஆயிரக்கணக்கான புத்தகங்களும் பாடநூல்களும் உள்ளன. மாணவர்கள் இங்கு அமர்ந்து படிக்கவும் ஆராய்ச்சி செய்யவும் செய்கிறார்கள். அமைதியான இந்த இடம் மாணவர்களின் அறிவுப் பயணத்தின் இதயம்.",
+    en:"This is the college library, home to thousands of books and textbooks. Students read and research here. This quiet place is the heart of every student's learning journey."
+  },
+  {
+    name:"Auditorium", taName:"கலையரங்கம்", x:420, y:210, icon:"🎤",
+    ta:"இது கலையரங்கம். கல்லூரி விழாக்கள், கருத்தரங்குகள் மற்றும் கலை நிகழ்ச்சிகள் இங்கு நடைபெறுகின்றன. மாணவர்களின் திறமைகள் மேடையேறும் இடம் இது.",
+    en:"This is the auditorium. College celebrations, seminars and cultural programmes are held here. It is the stage where students showcase their talents."
+  },
+  {
+    name:"Science Block", taName:"அறிவியல் கட்டடம்", x:580, y:300, icon:"🔬",
+    ta:"இது அறிவியல் கட்டடம். இங்கு இயற்பியல், வேதியியல் மற்றும் உயிரியல் ஆய்வகங்கள் உள்ளன. மாணவர்கள் சோதனைகள் செய்து அறிவியலை நேரடியாகக் கற்றுக்கொள்கிறார்கள்.",
+    en:"This is the science block, with physics, chemistry and biology laboratories. Here students learn science hands-on through experiments."
+  },
+  {
+    name:"Heritage Point", taName:"பாரம்பரிய இடம்", x:620, y:440, icon:"🏛️",
+    ta:"இது வளாகத்தின் பாரம்பரிய இடம். புதுக்கோட்டையின் வரலாறும் கல்லூரியின் பெருமையும் இங்கு நினைவுகூரப்படுகிறது. நமது சுற்றுலா இங்கு நிறைவடைகிறது. வருகைக்கு நன்றி! மீண்டும் வாருங்கள்.",
+    en:"This is the heritage point of the campus, honouring the history of Pudukkottai and the pride of our college. Our tour ends here. Thank you for visiting — please come again!"
+  }
+];
+
+/* Path: rover follows the stop order, then returns to the gate. */
+const WAYPOINTS = [...STOPS.map(s => ({x:s.x, y:s.y, stop:s})), {x:STOPS[0].x, y:STOPS[0].y, stop:null}];
+
+/* ---------- Map scenery (simple stylized campus) ---------- */
+const BUILDINGS = [
+  {x:70,  y:390, w:110, h:56, label:"MAIN GATE", color:"#2f4a6e"},
+  {x:190, y:246, w:120, h:60, label:"LIBRARY", color:"#3b5b84"},
+  {x:356, y:152, w:130, h:62, label:"AUDITORIUM", color:"#4a6b9c"},
+  {x:516, y:246, w:128, h:60, label:"SCIENCE BLOCK", color:"#3b5b84"},
+  {x:560, y:392, w:124, h:56, label:"HERITAGE POINT", color:"#6e5a2f"},
+  {x:330, y:330, w:100, h:44, label:"CANTEEN", color:"#37543f"},
+  {x:120, y:120, w:110, h:50, label:"ADMIN BLOCK", color:"#2f4a6e"}
+];
+const TREES = [[60,80],[140,200],[300,110],[520,110],[680,170],[700,330],[90,320],[460,420],[300,440],[660,80],[210,60],[560,470]];
+const PIXELS_PER_METRE = 4; // for the distance readout
+
+/* ---------- State ---------- */
+const rover = { x:STOPS[0].x, y:STOPS[0].y, angle:0, wpIndex:0 };
+let running = false, paused = false, finished = false;
+let speedMul = 1;
+const BASE_SPEED = 55;             // px per second at 1×
+let distancePx = 0, battery = 100;
+let currentStopIdx = -1;           // -1 = not at a stop yet
+let narrating = false;
+let voiceMode = 'ta';              // 'ta' | 'en' | 'both'
+let lastTs = null;
+
+/* ---------- DOM ---------- */
+const canvas = document.getElementById('map');
+const ctx = canvas.getContext('2d');
+const startBtn = document.getElementById('startBtn');
+const pauseBtn = document.getElementById('pauseBtn');
+const nextBtn  = document.getElementById('nextBtn');
+const speedBtn = document.getElementById('speedBtn');
+const hudBattery = document.getElementById('hudBattery');
+const batteryFill = document.getElementById('batteryFill');
+const hudDistance = document.getElementById('hudDistance');
+const hudStop = document.getElementById('hudStop');
+const guideNow = document.getElementById('guideNow');
+const guideTitle = document.getElementById('guideTitle');
+const guideTaTitle = document.getElementById('guideTaTitle');
+const narTa = document.getElementById('narTa');
+const narEn = document.getElementById('narEn');
+const stopDots = document.getElementById('stopDots');
+const stopList = document.getElementById('stopList');
+
+/* ---------- Speech ---------- */
+let tamilVoice = null, englishVoice = null;
+function pickVoices(){
+  if (!('speechSynthesis' in window)) return;
+  const v = speechSynthesis.getVoices();
+  tamilVoice   = v.find(x => x.lang && x.lang.toLowerCase().startsWith('ta')) || null;
+  englishVoice = v.find(x => x.lang && x.lang.toLowerCase().startsWith('en')) || null;
+}
+if ('speechSynthesis' in window){ pickVoices(); speechSynthesis.onvoiceschanged = pickVoices; }
+
+function speakText(text, lang, onDone){
+  if (!('speechSynthesis' in window)){ if (onDone) onDone(); return; }
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = lang === 'ta' ? 'ta-IN' : 'en-IN';
+  const voice = lang === 'ta' ? tamilVoice : englishVoice;
+  if (voice) u.voice = voice;
+  u.rate = 0.95;
+  u.onend = () => { if (onDone) onDone(); };
+  u.onerror = () => { if (onDone) onDone(); };
+  speechSynthesis.speak(u);
+}
+function stopVoice(){
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  narrating = false;
+}
+function narrate(stop, onDone){
+  narrating = true;
+  const finish = () => { narrating = false; if (onDone) onDone(); };
+  if (voiceMode === 'ta') speakText(stop.ta, 'ta', finish);
+  else if (voiceMode === 'en') speakText(stop.en, 'en', finish);
+  else speakText(stop.ta, 'ta', () => speakText(stop.en, 'en', finish));
+}
+
+/* ---------- UI helpers ---------- */
+function buildStopUI(){
+  stopDots.innerHTML = STOPS.map(() => '<span class="dot"></span>').join('');
+  stopList.innerHTML = STOPS.map((s,i) =>
+    `<li data-i="${i}"><span class="n">${i+1}</span><span>${s.icon} ${s.name} · <span style="font-family:'Noto Sans Tamil',sans-serif">${s.taName}</span></span></li>`).join('');
+}
+function refreshStopUI(){
+  [...stopDots.children].forEach((d,i) => {
+    d.className = 'dot' + (i === currentStopIdx ? ' here' : (i < currentStopIdx || finished ? ' done' : ''));
+  });
+  [...stopList.children].forEach((li,i) => {
+    li.className = i === currentStopIdx ? 'here' : (i < currentStopIdx || finished ? 'done' : '');
+  });
+}
+function updateHUD(){
+  hudBattery.textContent = Math.max(0, Math.round(battery)) + '%';
+  batteryFill.style.width = Math.max(0, battery) + '%';
+  batteryFill.style.background = battery < 25
+    ? 'linear-gradient(90deg,#fb7185,#f43f5e)'
+    : 'linear-gradient(90deg,#34d399,#a3e635)';
+  hudDistance.textContent = Math.round(distancePx / PIXELS_PER_METRE) + ' m';
+  hudStop.textContent = currentStopIdx >= 0 ? STOPS[currentStopIdx].name : (finished ? 'Tour complete' : '—');
+}
+function showStop(stop, idx){
+  guideNow.textContent = `Stop ${idx+1} of ${STOPS.length}`;
+  guideTitle.textContent = `${stop.icon} ${stop.name}`;
+  guideTaTitle.textContent = stop.taName;
+  narTa.textContent = stop.ta;
+  narEn.textContent = stop.en;
+}
+
+/* ---------- Drawing ---------- */
+function drawMap(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // Ground
+  ctx.fillStyle = '#10233a';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // Path
+  ctx.strokeStyle = 'rgba(251,191,36,.55)';
+  ctx.lineWidth = 5; ctx.setLineDash([10,8]); ctx.lineCap = 'round';
+  ctx.beginPath();
+  WAYPOINTS.forEach((w,i) => i === 0 ? ctx.moveTo(w.x,w.y) : ctx.lineTo(w.x,w.y));
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Buildings
+  for (const b of BUILDINGS){
+    ctx.fillStyle = b.color;
+    ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 1.5;
+    roundRect(b.x,b.y,b.w,b.h,8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e8f0fa';
+    ctx.font = '700 11px Inter, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(b.label, b.x + b.w/2, b.y + b.h/2);
+  }
+
+  // Trees
+  ctx.font = '20px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const [tx,ty] of TREES) ctx.fillText('🌳', tx, ty);
+
+  // Stop markers
+  STOPS.forEach((s,i) => {
+    const here = i === currentStopIdx;
+    ctx.beginPath(); ctx.arc(s.x, s.y, here ? 15 : 12, 0, Math.PI*2);
+    ctx.fillStyle = here ? '#fbbf24' : (i < currentStopIdx || finished ? '#34d399' : '#38bdf8');
+    ctx.fill();
+    ctx.strokeStyle = '#0b1220'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.fillStyle = '#0b1220';
+    ctx.font = '800 12px Inter, sans-serif';
+    ctx.fillText(String(i+1), s.x, s.y + 1);
+  });
+
+  drawRover();
+}
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r);
+  ctx.closePath();
+}
+function drawRover(){
+  ctx.save();
+  ctx.translate(rover.x, rover.y);
+  ctx.rotate(rover.angle);
+
+  // Shadow
+  ctx.fillStyle = 'rgba(0,0,0,.35)';
+  ctx.beginPath(); ctx.ellipse(0, 9, 15, 6, 0, 0, Math.PI*2); ctx.fill();
+
+  // Wheels
+  ctx.fillStyle = '#1f2937';
+  [[-10,-10],[6,-10],[-10,6],[6,6]].forEach(([wx,wy]) => { roundRect(wx,wy,8,6,2); ctx.fill(); });
+
+  // Body
+  const g = ctx.createLinearGradient(-14,-11,14,11);
+  g.addColorStop(0,'#fde68a'); g.addColorStop(1,'#f59e0b');
+  ctx.fillStyle = g;
+  roundRect(-14,-11,28,22,6); ctx.fill();
+  ctx.strokeStyle = '#92400e'; ctx.lineWidth = 1.5; ctx.stroke();
+
+  // Camera mast + eye
+  ctx.fillStyle = '#374151'; ctx.fillRect(-2,-17,4,7);
+  ctx.beginPath(); ctx.arc(0,-19,4.5,0,Math.PI*2); ctx.fillStyle = '#38bdf8'; ctx.fill();
+  ctx.strokeStyle = '#0b1220'; ctx.lineWidth = 1.5; ctx.stroke();
+
+  // Direction light
+  ctx.beginPath(); ctx.arc(11,0,3,0,Math.PI*2); ctx.fillStyle = '#fff7cc'; ctx.fill();
+
+  ctx.restore();
+
+  // Label
+  ctx.font = '700 11px Inter, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fde68a';
+  ctx.fillText('ROVER', rover.x, rover.y - 30);
+}
+
+/* ---------- Movement ---------- */
+function arriveAtStop(stop, idx){
+  currentStopIdx = idx;
+  showStop(stop, idx);
+  refreshStopUI(); updateHUD();
+  nextBtn.disabled = false;
+  narrate(stop);
+}
+function finishTour(){
+  finished = true; running = false;
+  guideNow.textContent = 'Tour complete';
+  hudStop.textContent = 'Tour complete';
+  startBtn.textContent = '↻ Restart Tour';
+  startBtn.disabled = false;
+  pauseBtn.disabled = true; nextBtn.disabled = true;
+  refreshStopUI(); updateHUD();
+}
+function step(ts){
+  if (!running || paused){ lastTs = ts; drawMap(); requestAnimationFrame(step); return; }
+  if (lastTs == null) lastTs = ts;
+  const dt = Math.min((ts - lastTs) / 1000, 0.05);
+  lastTs = ts;
+
+  const target = WAYPOINTS[rover.wpIndex];
+  if (target){
+    const dx = target.x - rover.x, dy = target.y - rover.y;
+    const dist = Math.hypot(dx, dy);
+    const move = BASE_SPEED * speedMul * dt;
+    if (dist <= move){
+      rover.x = target.x; rover.y = target.y;
+      distancePx += dist;
+      battery -= dist * 0.012;
+      rover.wpIndex++;
+      if (target.stop){
+        const idx = STOPS.indexOf(target.stop);
+        arriveAtStop(target.stop, idx);
+        paused = true;                       // wait at the stop until "Next Stop"
+        pauseBtn.textContent = '▶ Resume';
+        pauseBtn.disabled = false;
+      } else if (rover.wpIndex >= WAYPOINTS.length){
+        finishTour();
+      }
+    } else {
+      rover.x += dx / dist * move;
+      rover.y += dy / dist * move;
+      rover.angle = Math.atan2(dy, dx);
+      distancePx += move;
+      battery -= move * 0.012;
+    }
+    updateHUD();
+  }
+  drawMap();
+  requestAnimationFrame(step);
+}
+
+/* ---------- Controls ---------- */
+function resetTour(){
+  stopVoice();
+  rover.x = STOPS[0].x; rover.y = STOPS[0].y; rover.angle = 0; rover.wpIndex = 0;
+  distancePx = 0; battery = 100; currentStopIdx = -1; finished = false;
+  paused = false; running = true;
+  startBtn.disabled = true;
+  pauseBtn.disabled = false; pauseBtn.textContent = '⏸ Pause';
+  nextBtn.disabled = true;
+  guideNow.textContent = 'Tour started';
+  guideTitle.textContent = 'On the way…';
+  guideTaTitle.textContent = 'பயணம் தொடங்கியது';
+  refreshStopUI(); updateHUD();
+  // First waypoint is the Main Gate stop itself — narrate it right away.
+  arriveAtStop(STOPS[0], 0);
+  rover.wpIndex = 1;
+  paused = true; pauseBtn.textContent = '▶ Resume';
+}
+startBtn.addEventListener('click', resetTour);
+
+pauseBtn.addEventListener('click', () => {
+  if (!running) return;
+  paused = !paused;
+  pauseBtn.textContent = paused ? '▶ Resume' : '⏸ Pause';
+  if (paused) stopVoice();
+});
+
+nextBtn.addEventListener('click', () => {
+  if (!running) return;
+  stopVoice();
+  paused = false;
+  pauseBtn.textContent = '⏸ Pause';
+  nextBtn.disabled = true;
+  guideNow.textContent = 'Moving to next stop…';
+});
+
+speedBtn.addEventListener('click', () => {
+  speedMul = speedMul === 1 ? 2 : (speedMul === 2 ? 3 : 1);
+  speedBtn.textContent = `Speed: ${speedMul}×`;
+});
+
+/* ---------- Voice language buttons ---------- */
+const langBtns = { ta:document.getElementById('langTa'), en:document.getElementById('langEn'), both:document.getElementById('langBoth') };
+function setVoiceMode(mode){
+  voiceMode = mode;
+  Object.entries(langBtns).forEach(([k,b]) => b.classList.toggle('active', k === mode));
+  // Re-narrate the current stop in the newly chosen language.
+  if (currentStopIdx >= 0 && !finished){ stopVoice(); narrate(STOPS[currentStopIdx]); }
+}
+langBtns.ta.addEventListener('click', () => setVoiceMode('ta'));
+langBtns.en.addEventListener('click', () => setVoiceMode('en'));
+langBtns.both.addEventListener('click', () => setVoiceMode('both'));
+document.getElementById('stopVoice').addEventListener('click', stopVoice);
+
+/* ============================================================
+   Live Location Guide
+   Real places around H.H. Rajah's College, Pudukkottai.
+   With location ON, places are sorted by distance and the
+   guide explains each place's speciality in Tamil.
+   ============================================================ */
+const PLACES = [
+  { id:'gate', name:'Main Gate', taName:'முதன்மை நுழைவாயில்', icon:'🚪', type:'campus', lat:10.3833, lng:78.8167,
+    special:'எச்.எச். ராஜாஸ் கல்லூரியின் நுழைவாயில் இது. இங்கிருந்து தான் வளாகச் சுற்றுலா தொடங்குகிறது. புதிய மாணவர்களும் பார்வையாளர்களும் முதலில் வரும் இடம் இது.' },
+  { id:'library', name:'Library', taName:'நூலகம்', icon:'📚', type:'campus', lat:10.3838, lng:78.8172,
+    special:'ஆயிரக்கணக்கான புத்தகங்கள் கொண்ட கல்லூரி நூலகம். மாணவர்கள் படிக்கவும் ஆராய்ச்சி செய்யவும் அமைதியான இடம். அறிவைத் தேடும் ஒவ்வொருவருக்கும் இது இதயம் போன்றது.' },
+  { id:'auditorium', name:'Auditorium', taName:'கலையரங்கம்', icon:'🎤', type:'campus', lat:10.3843, lng:78.8162,
+    special:'கல்லூரி விழாக்கள், கருத்தரங்குகள் மற்றும் கலை நிகழ்ச்சிகள் நடக்கும் இடம். மாணவர்களின் திறமைகள் மேடையேறும் பெருமைமிக்க இடம் இது.' },
+  { id:'science', name:'Science Block', taName:'அறிவியல் கட்டடம்', icon:'🔬', type:'campus', lat:10.3828, lng:78.8175,
+    special:'இயற்பியல், வேதியியல் மற்றும் உயிரியல் ஆய்வகங்கள் உள்ள கட்டடம். மாணவர்கள் சோதனைகள் செய்து அறிவியலை நேரடியாகக் கற்றுக்கொள்கிறார்கள்.' },
+  { id:'heritage', name:'Heritage Point', taName:'பாரம்பரிய இடம்', icon:'🏛️', type:'campus', lat:10.3825, lng:78.8160,
+    special:'புதுக்கோட்டையின் வரலாற்றையும் கல்லூரியின் பெருமையையும் நினைவுகூரும் இடம். வளாகச் சுற்றுலாவின் இறுதி நிறுத்தம் இது.' },
+  { id:'palace', name:'Pudukkottai Palace & Museum', taName:'புதுக்கோட்டை அரண்மனை மற்றும் அருங்காட்சியகம்', icon:'🏰', type:'tourist', lat:10.3833, lng:78.8167,
+    special:'புதுக்கோட்டை அரசர்களின் வரலாற்றைச் சொல்லும் அரண்மனை மற்றும் அருங்காட்சியகம். பழமையான பொருட்கள், சிற்பங்கள் மற்றும் வரலாற்று சான்றுகள் இங்கு உள்ளன. புதுக்கோட்டையை அறிய முதலில் பார்க்க வேண்டிய இடம்.' },
+  { id:'narthamalai', name:'Narthamalai', taName:'நார்த்தாமலை', icon:'⛰️', type:'tourist', lat:10.517, lng:78.75,
+    special:'ஒன்பது மலைகள் கொண்ட புகழ்பெற்ற பாரம்பரிய இடம். இங்குள்ள விஜயாலய சோழீஸ்வரம் கோயில் 9-ஆம் நூற்றாண்டு கட்டடக்கலைக்கு சிறந்த எடுத்துக்காட்டு. மலை மேலிருந்து பார்க்கும் காட்சி மிக அழகாக இருக்கும்.' },
+  { id:'sittannavasal', name:'Sittannavasal', taName:'சித்தன்னவாசல்', icon:'🖼️', type:'tourist', lat:10.4333, lng:78.7333,
+    special:'பாறையில் குடையப்பட்ட சமணர் குகைக் கோயில். உள்ளே உள்ள பழமையான ஓவியங்கள் தமிழ்நாட்டின் கலை வரலாற்றில் மிக முக்கியமானவை. அமைதியான, வரலாற்று சிறப்புமிக்க இடம்.' },
+  { id:'kudumiyanmalai', name:'Kudumiyanmalai', taName:'குடுமியான்மலை', icon:'🎵', type:'tourist', lat:10.4167, lng:78.65,
+    special:'பாறைக் கோயிலும் இசைக் கல்வெட்டுகளும் புகழ்பெற்ற இடம். இங்குள்ள கல்வெட்டுகள் பண்டைய தமிழ் இசையைப் பற்றி சொல்கின்றன. வரலாறும் இசையும் சேர்ந்த அரிய இடம்.' },
+  { id:'thirumayam', name:'Thirumayam Fort', taName:'திருமயம் கோட்டை', icon:'🏯', type:'tourist', lat:10.25, lng:78.75,
+    special:'மலை மேல் அமைந்த பழமையான கோட்டை. மேலிருந்து சுற்றுப்புற காட்சிகள் அழகாகத் தெரியும். வரலாற்று ஆர்வலர்களுக்கு சிறந்த இடம்.' },
+  { id:'avudaiyar', name:'Avudaiyar Koil', taName:'ஆவுடையார் கோயில்', icon:'🛕', type:'tourist', lat:10.0, lng:79.05,
+    special:'ஆத்மநாதசுவாமி கோயில், அற்புதமான சிற்பங்களுக்கு புகழ்பெற்றது. ஒவ்வொரு தூணிலும் நுணுக்கமான வேலைப்பாடுகள் உள்ளன. கட்டடக்கலை ஆர்வலர்கள் கண்டிப்பாக பார்க்க வேண்டிய இடம்.' },
+  { id:'viralimalai', name:'Viralimalai', taName:'விராலிமலை', icon:'🦚', type:'tourist', lat:10.6, lng:78.55,
+    special:'மலை மேல் உள்ள முருகன் கோயில். இங்கு மயில்கள் அதிகம் வாழும் மயில் சரணாலயமும் உள்ளது. பக்தியும் இயற்கையும் சேர்ந்த அழகான இடம்.' }
+];
+
+function haversineKm(lat1, lng1, lat2, lng2){
+  const R = 6371, toRad = d => d * Math.PI / 180;
+  const dLat = toRad(lat2 - lat1), dLng = toRad(lng2 - lng1);
+  const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+function directionsUrl(p){ return `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`; }
+function fmtKm(km){ return km < 1 ? `${Math.round(km*1000)} மீட்டர்` : `${km.toFixed(1)} கிலோமீட்டர்`; }
+
+/* Live-mode state */
+let userPos = null;              // {lat,lng} once location is on
+let selectedPlace = null;
+let liveMap = null, userMarker = null;
+const placeMarkers = {};
+
+const liveBtn = document.getElementById('liveBtn');
+const liveStatus = document.getElementById('liveStatus');
+const nearGrid = document.getElementById('nearGrid');
+const nearSub = document.getElementById('nearSub');
+const liveDetail = document.getElementById('liveDetail');
+
+function placesWithDistance(){
+  if (!userPos) return PLACES.map(p => ({...p, km:null}));
+  return PLACES
+    .map(p => ({...p, km: haversineKm(userPos.lat, userPos.lng, p.lat, p.lng)}))
+    .sort((a,b) => a.km - b.km);
+}
+
+function renderNearCards(){
+  const list = placesWithDistance();
+  nearGrid.innerHTML = list.map((p,i) => `
+    <article class="place-card${userPos && i === 0 ? ' nearest' : ''}${selectedPlace && selectedPlace.id === p.id ? ' selected' : ''}" data-id="${p.id}" tabindex="0" role="button" aria-label="${p.name}">
+      ${userPos && i === 0 ? '<span class="nearest-badge">⭐ மிக அருகில்</span>' : ''}
+      <span class="type-badge">${p.type === 'campus' ? '🏫 வளாகம்' : '🗺️ சுற்றுலா இடம்'}</span>
+      <div class="pc-top">
+        <div><div class="pc-name">${p.icon} ${p.name}</div><div class="pc-ta">${p.taName}</div></div>
+        ${p.km != null ? `<span class="dist-badge">${p.km.toFixed(1)} km</span>` : ''}
+      </div>
+      <p class="pc-special">${p.special}</p>
+      <a class="dir-link" href="${directionsUrl(p)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">🧭 வழி காட்டு</a>
+    </article>`).join('');
+  nearGrid.querySelectorAll('.place-card').forEach(card => {
+    const open = () => selectPlace(PLACES.find(p => p.id === card.dataset.id), true);
+    card.addEventListener('click', open);
+    card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+  });
+}
+
+function placeSpeech(p){
+  const withDist = placesWithDistance().find(x => x.id === p.id);
+  const distPart = withDist && withDist.km != null ? ` இந்த இடம் உங்களிடமிருந்து ${fmtKm(withDist.km)} தூரத்தில் உள்ளது.` : '';
+  return `${p.taName}.${distPart} ${p.special}`;
+}
+
+function selectPlace(p, speak){
+  if (!p) return;
+  selectedPlace = p;
+  const withDist = placesWithDistance().find(x => x.id === p.id);
+  document.getElementById('ldName').textContent = `${p.icon} ${p.name}` + (withDist && withDist.km != null ? ` — ${withDist.km.toFixed(1)} km` : '');
+  document.getElementById('ldTa').textContent = p.taName;
+  document.getElementById('ldSpecial').textContent = p.special;
+  document.getElementById('ldDir').href = directionsUrl(p);
+  liveDetail.classList.remove('hidden');
+  renderNearCards();
+  if (liveMap && placeMarkers[p.id]){
+    liveMap.flyTo([p.lat, p.lng], Math.max(liveMap.getZoom(), 12));
+    placeMarkers[p.id].openPopup();
+  }
+  if (speak){ stopVoice(); speakText(placeSpeech(p), 'ta'); }
+}
+document.getElementById('ldReplay').addEventListener('click', () => { if (selectedPlace){ stopVoice(); speakText(placeSpeech(selectedPlace), 'ta'); } });
+document.getElementById('ldStop').addEventListener('click', stopVoice);
+
+/* Leaflet map (hidden gracefully if the CDN fails) */
+function initLiveMap(){
+  if (liveMap) { setTimeout(() => liveMap.invalidateSize(), 60); return; }
+  if (typeof L === 'undefined'){
+    document.getElementById('liveMapWrap').classList.add('hidden');
+    return;
+  }
+  liveMap = L.map('liveMap').setView([10.40, 78.78], 10);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(liveMap);
+  PLACES.forEach(p => {
+    const m = L.marker([p.lat, p.lng]).addTo(liveMap)
+      .bindPopup(`<b>${p.icon} ${p.taName}</b><br>${p.name}<br><a href="${directionsUrl(p)}" target="_blank" rel="noopener">🧭 வழி காட்டு</a>`);
+    m.on('click', () => selectPlace(p, true));
+    placeMarkers[p.id] = m;
+  });
+  setTimeout(() => liveMap.invalidateSize(), 60);
+}
+
+function onLocationSuccess(pos){
+  userPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+  const list = placesWithDistance();
+  const nearest = list[0];
+  liveBtn.disabled = false;
+  liveBtn.textContent = '📍 Live Location — மீண்டும் scan செய்';
+  liveStatus.className = 'live-status ok';
+  liveStatus.textContent = `✅ Location கிடைத்தது. உங்களுக்கு மிக அருகில்: ${nearest.taName} (${nearest.km.toFixed(1)} km). கீழே எல்லா இடங்களும் தூர வரிசையில் உள்ளன.`;
+  nearSub.textContent = 'இடங்கள் தூர வரிசையில் — அருகில் உள்ளது முதலில். ஒரு இடத்தைத் தொட்டால் வழிகாட்டி விளக்குவார்.';
+  renderNearCards();
+  if (liveMap){
+    if (userMarker) liveMap.removeLayer(userMarker);
+    userMarker = L.circleMarker([userPos.lat, userPos.lng], { radius:9, color:'#2563eb', weight:3, fillColor:'#60a5fa', fillOpacity:.9 })
+      .addTo(liveMap).bindPopup('📍 நீங்கள் இங்கே');
+    const bounds = L.latLngBounds([[userPos.lat, userPos.lng], ...list.slice(0,3).map(p => [p.lat, p.lng])]);
+    liveMap.fitBounds(bounds.pad(0.25));
+  }
+  stopVoice();
+  speakText(`உங்களுக்கு மிக அருகில் ${nearest.taName}, ${fmtKm(nearest.km)}. ${nearest.special}`, 'ta');
+  selectPlace(PLACES.find(p => p.id === nearest.id), false);
+}
+
+function onLocationError(err){
+  liveBtn.disabled = false;
+  liveBtn.textContent = '📍 Live Location — அருகில் உள்ள இடங்கள்';
+  liveStatus.className = 'live-status err';
+  if (err && err.code === 1){
+    liveStatus.textContent = '⚠️ Location அனுமதி கிடைக்கவில்லை. Browser-ல் location-ஐ allow செய்து, மீண்டும் முயற்சி செய்யுங்கள். அதுவரை இடங்களைத் தொட்டு விவரம் கேட்கலாம்.';
+  } else if (err && err.code === 3){
+    liveStatus.textContent = '⚠️ Location கண்டுபிடிக்க நேரம் ஆகிறது. வெளியில் அல்லது ஜன்னல் அருகில் சென்று மீண்டும் முயற்சி செய்யுங்கள்.';
+  } else {
+    liveStatus.textContent = '⚠️ Location கிடைக்கவில்லை. Internet/GPS on செய்து மீண்டும் முயற்சி செய்யுங்கள். Simulation Tour வழக்கம் போல வேலை செய்யும்.';
+  }
+}
+
+liveBtn.addEventListener('click', () => {
+  if (!('geolocation' in navigator)){
+    liveStatus.className = 'live-status err';
+    liveStatus.textContent = '⚠️ இந்த browser-ல் location வசதி இல்லை. Chrome-ல் திறந்து முயற்சி செய்யுங்கள்.';
+    return;
+  }
+  liveBtn.disabled = true;
+  liveBtn.textContent = '⏳ Location scan செய்கிறது…';
+  liveStatus.className = 'live-status';
+  liveStatus.textContent = 'உங்கள் இருப்பிடத்தைக் கண்டுபிடிக்கிறது… browser கேட்டால் “Allow” அழுத்துங்கள்.';
+  navigator.geolocation.getCurrentPosition(onLocationSuccess, onLocationError,
+    { enableHighAccuracy:true, timeout:15000, maximumAge:60000 });
+});
+
+/* ---------- Mode tabs ---------- */
+const tabSim = document.getElementById('tabSim');
+const tabLive = document.getElementById('tabLive');
+const simModeEl = document.getElementById('simMode');
+const liveModeEl = document.getElementById('liveMode');
+function setMode(live){
+  tabSim.classList.toggle('active', !live);
+  tabLive.classList.toggle('active', live);
+  simModeEl.classList.toggle('hidden', live);
+  liveModeEl.classList.toggle('hidden', !live);
+  stopVoice();
+  if (live) initLiveMap();
+}
+tabSim.addEventListener('click', () => setMode(false));
+tabLive.addEventListener('click', () => setMode(true));
+
+/* ---------- Init ---------- */
+buildStopUI();
+refreshStopUI();
+updateHUD();
+drawMap();
+renderNearCards();
+requestAnimationFrame(step);
+</script>
+</body>
+</html>
